@@ -11,11 +11,30 @@ st.set_page_config(
   layout="wide",
 )
 
+PRESETS_N_PLAYERS: list[int] = [3, 4, 5, 6, 7, 8, 9, 10, 11]
+PRESETS_COLS_PER_ROW = 3
+MIN_PLAYERS: int = 2
+MAX_PLAYERS: int = 14
 
-if "gk_order" not in st.session_state:
-  st.session_state.gk_order = None
-if "gk_n" not in st.session_state:
-  st.session_state.gk_n = None
+if "goalkeeper_order" not in st.session_state:
+  st.session_state.goalkeeper_order = None
+if "n_players" not in st.session_state:
+  st.session_state.n_players = None
+
+
+def set_state(n_players: int) -> None:
+  order = list(range(1, n_players + 1))
+  random.shuffle(order)
+  st.session_state.n_players = n_players
+  st.session_state.goalkeeper_order = order
+
+
+def reset_state() -> None:
+  st.session_state.n_players = None
+  st.session_state.goalkeeper_order = None
+
+
+st.title("🥅 Goalkeeper Picker")
 
 st.markdown(
   """
@@ -53,10 +72,6 @@ st.markdown(
   unsafe_allow_html=True,
 )
 
-PRESETS: list[int] = [5, 6, 7, 8, 10, 11]
-MIN_PLAYERS: int = 2
-MAX_PLAYERS: int = 14
-
 
 def player_color(pos: int, total: int, alpha: float = 1.0) -> str:
   """Map a circle position to an evenly-spaced HSL color."""
@@ -74,27 +89,22 @@ def node_sizes(n: int) -> tuple[int, int]:
 def font_sizes(n: int) -> tuple[int, int]:
   """Return (you_font, other_font)."""
   base = max(12, 22 - max(0, n - 6))
-  return base + 4, base
+  # return base + 4, base
+  return base, base
 
 
-def circle_coords(n: int) -> list[tuple[float, float]]:
+def get_circle_coords(n: int) -> list[tuple[float, float]]:
   """Evenly spaced points on the unit circle, starting at the bottom."""
-  coords = []
+  coords: list[tuple[float, float]] = []
   for i in range(n):
     angle = np.radians(-90 + 360 * i / n)
     coords.append((float(np.cos(angle)), float(np.sin(angle))))
   return coords
 
 
-def shuffle_order(n: int) -> list[int]:
-  order = list(range(1, n + 1))
-  random.shuffle(order)
-  return order
-
-
 def build_figure(order: list[int]) -> go.Figure:
   n = len(order)
-  coords = circle_coords(n)
+  coords = get_circle_coords(n)
   you_sz, other_sz = node_sizes(n)
   you_fs, other_fs = font_sizes(n)
   bg = "#0a0a0a"
@@ -109,7 +119,7 @@ def build_figure(order: list[int]) -> go.Figure:
       x=ring_x,
       y=ring_y,
       mode="lines",
-      line=dict(color="rgba(255,255,255,0.08)", width=1),
+      line=dict(color="rgba(255,255,255,0.08)", width=5),
       hoverinfo="none",
       showlegend=False,
     )
@@ -161,19 +171,18 @@ def build_figure(order: list[int]) -> go.Figure:
       )
     )
 
-  # "YOU" label directly below the bottom node
-  you_x, you_y = coords[0]
-  fig.add_annotation(
-    x=you_x,
-    y=you_y - 0.22,
-    text="▲ YOU",
-    showarrow=False,
-    font=dict(
-      size=11,
-      color="rgba(255,255,255,0.45)",
-      family="Arial, sans-serif",
-    ),
-  )
+  # you_x, you_y = coords[0]
+  # fig.add_annotation(
+  #   x=you_x,
+  #   y=you_y - 0.22,
+  #   text="▲ YOU",
+  #   showarrow=False,
+  #   font=dict(
+  #     size=11,
+  #     color="rgba(255,255,255,0.45)",
+  #     family="Arial, sans-serif",
+  #   ),
+  # )
 
   fig.update_layout(
     paper_bgcolor=bg,
@@ -191,73 +200,50 @@ def build_figure(order: list[int]) -> go.Figure:
   return fig
 
 
-def pick(n: int) -> None:
-  st.session_state.gk_n = n
-  st.session_state.gk_order = shuffle_order(n)
-
-
-def reset() -> None:
-  st.session_state.gk_order = None
-  st.session_state.gk_n = None
-
-
-st.markdown("# 🥅 Goalkeeper Picker")
-
-if st.session_state.gk_order is None or st.session_state.gk_n is None:
+def selection_screen():
   st.markdown(
-    "<p style='color:rgba(255,255,255,0.5);font-size:1rem;'>"
-    "Everyone stands in a circle. "
-    "The person holding the phone picks the player count."
-    "</p>",
-    unsafe_allow_html=True,
-  )
-  st.markdown("")
-  st.markdown(
-    "<p style='color:rgba(255,255,255,0.3);font-size:0.78rem;"
-    "letter-spacing:0.12em;'>QUICK PICK</p>",
+    "<p style='color:rgba(255,255,255,0.60);font-size:1rem;'>"
+    + "Everyone stands in a circle.<br><br>Number of players:</p>",
     unsafe_allow_html=True,
   )
 
-  row1 = st.columns(3)
-  for col, n in zip(row1, PRESETS[:3]):
-    with col:
-      if st.button(str(n), key=f"p{n}", use_container_width=True):
-        pick(n)
-        st.rerun()
+  for i in range(0, len(PRESETS_N_PLAYERS), PRESETS_COLS_PER_ROW):
+    for col, n in zip(
+      st.columns(PRESETS_COLS_PER_ROW), PRESETS_N_PLAYERS[i : i + PRESETS_COLS_PER_ROW]
+    ):
+      with col:
+        if st.button(str(n), key=f"p{n}", use_container_width=True):
+          set_state(n)
+          st.rerun()
 
-  row2 = st.columns(3)
-  for col, n in zip(row2, PRESETS[3:]):
-    with col:
-      if st.button(str(n), key=f"p{n}", use_container_width=True):
-        pick(n)
-        st.rerun()
-
-  st.markdown("---")
-  st.markdown(
-    "<p style='color:rgba(255,255,255,0.3);font-size:0.78rem;"
-    "letter-spacing:0.12em;'>CUSTOM</p>",
-    unsafe_allow_html=True,
-  )
-
-  col_num, col_go = st.columns([3, 1])
-  with col_num:
-    custom = st.number_input(
-      "players",
-      min_value=MIN_PLAYERS,
-      max_value=MAX_PLAYERS,
-      value=9,
-      step=1,
-      label_visibility="collapsed",
+  with st.sidebar:
+    st.markdown(
+      "<p style='color:rgba(255,255,255,0.5);font-size:0.78rem;"
+      + "letter-spacing:0.12em;'>Custom number of players</p>",
+      unsafe_allow_html=True,
     )
-  with col_go:
-    if st.button("Go →", use_container_width=True):
-      pick(int(custom))
-      st.rerun()
 
+    col_pick, col_submit = st.columns([2, 2])
+    with col_pick:
+      custom = st.number_input(
+        "players",
+        min_value=MIN_PLAYERS,
+        max_value=MAX_PLAYERS,
+        value=12,
+        step=1,
+        label_visibility="collapsed",
+      )
+    with col_submit:
+      if st.button("Submit", use_container_width=True):
+        set_state(int(custom))
+        st.rerun()
+
+
+if st.session_state.goalkeeper_order is None or st.session_state.n_players is None:
+  selection_screen()
 else:
-  n = st.session_state.gk_n
-  assert n
-  order = st.session_state.gk_order
+  n = st.session_state.n_players
+  order = st.session_state.goalkeeper_order
   your_num = order[0]
   your_color = player_color(0, n)
 
@@ -298,12 +284,8 @@ else:
     unsafe_allow_html=True,
   )
 
-  col_l, col_r = st.columns(2)
-  with col_l:
-    if st.button("🔀  Re-shuffle", use_container_width=True):
-      pick(n)
-      st.rerun()
+  _col_l, col_r = st.columns((5, 1))
   with col_r:
-    if st.button("← Change players", use_container_width=True):
-      reset()
+    if st.button("Back", use_container_width=True):
+      reset_state()
       st.rerun()
